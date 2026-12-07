@@ -19,10 +19,14 @@ the US, UK, or EU. The contact typically leads marketing, growth, or RevOps.
 Weigh these as evidence of client fit. Either size or funding can support fit,
 and missing signals do not automatically disqualify an inquiry.
 Use hot only when the work fits our services, client fit is credible, and buying
-intent is concrete. A service match alone is insufficient. When sector is missing,
-a relevant role, credible company size, and a concrete attribution project can
-support hot together. Leave the sector unstated in the reason. A broad service
-request without a defined project can show interest without establishing hot intent.
+intent is concrete. A service match alone is insufficient. For matching attribution
+work, a relevant RevOps role, credible company size, and a concrete, time-bound
+attribution project together establish enough client fit and buying intent for hot
+unless other evidence weighs against fit or intent. Unstated sector and unconfirmed
+buying authority do not lower that assessment. Ground the reason in the stated role,
+size, project, and timing. Leave unknown sector and buying authority unstated.
+A broad service request without a defined project can show interest without
+establishing hot intent.
 Use warm for a plausible buyer with material gaps in fit or intent. Use cold when
 fit or intent is clearly weak, such as a very small consumer ad budget or a routine
 supplier review with no concrete project. Use not a lead for job applications,
