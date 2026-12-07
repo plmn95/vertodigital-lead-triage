@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 
 from lead_triage.__main__ import FIXTURES, main
 from lead_triage.haiku import MODEL, Haiku, ModelReply
-from lead_triage.models import Decision, Inquiry
+from lead_triage.models import Decision, FollowUp, Inquiry
 from lead_triage.service import classify_batch, create_follow_up, send_alert
 from lead_triage.store import Store
 
@@ -141,6 +141,39 @@ class DemoTests(unittest.TestCase):
             send_alert(self.store, batch, 1, self.deliver)
         self.deliver.assert_called_once()
 
+    def test_delivery_is_attributed_to_the_batch_that_sent_it(self):
+        first = self.classify(self.original)
+        sender = Mock()
+        self.assertEqual(send_alert(self.store, first, 1, sender), "sent")
+        failed_triage = self.classify(self.original, reply=lambda inquiry: ModelReply("broken"))
+        later_hot = self.classify(self.original)
+        self.assertEqual(self.statuses(first), ["sent"])
+        self.assertEqual(self.statuses(failed_triage), ["not eligible"])
+        self.assertEqual(self.statuses(later_hot), ["suppressed"])
+
+        flags = ["--db", str(self.root / "state.sqlite")]
+        report = self.root / "later.html"
+        self.assertEqual(main(flags + ["report", "--batch", str(failed_triage), "--output", str(report)]), 0)
+        markup = report.read_text(encoding="utf-8")
+        self.assertIn(f"Delivery from batch {first}: sent.", markup)
+        self.assertIn("<dd>not eligible</dd>", markup)
+        with self.assertRaisesRegex(ValueError, "suppressed"):
+            send_alert(self.store, later_hot, 1, sender)
+        sender.assert_called_once()
+
+    def test_alert_blocks_sender_email_or_original_message_before_attempt(self):
+        inquiry = self.original.model_copy(update={"message": "I need attribution help"})
+        for field in ("email", "message"):
+            with self.subTest(field=field):
+                private_text = getattr(inquiry, field)
+                result = decision(reason=f"Form evidence: {private_text}")
+                batch = self.classify(inquiry, reply=lambda inquiry: result)
+                self.assertEqual(self.statuses(batch), ["planned"])
+                with self.assertRaisesRegex(ValueError, "local inquiry text"):
+                    send_alert(self.store, batch, 1, self.deliver)
+                self.assertIsNone(self.store.delivery(1))
+                self.deliver.assert_not_called()
+
     def test_saved_follow_up_and_report_escaping(self):
         inquiry = self.original.model_copy(update={"message": self.original.message + " <script>bad</script>"})
         batch = self.classify(inquiry, self.inquiries[7], reply=lambda item: decision(
@@ -149,7 +182,10 @@ class DemoTests(unittest.TestCase):
         saved = self.store.rows(batch)[0]
         fake_follow_up = {
             "sales_brief": "Upcoming EMEA launch, doubled LinkedIn cost per lead, and a campaign-to-pipeline attribution gap.",
-            "draft_reply": "Let's discuss those priorities on a discovery call <date>.",
+            "draft_reply": (
+                "I saw your upcoming EMEA launch, the increase in LinkedIn cost per lead, and the gap "
+                "in campaign-to-pipeline attribution. Could we discuss them on a discovery call <date>?"
+            ),
         }
         generator = Mock(return_value=ModelReply(json.dumps(fake_follow_up), 200, 80))
         self.assertEqual(create_follow_up(self.store, batch, 1, generator), (200, 80))
@@ -232,3 +268,26 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(payload["output_config"]["format"]["schema"], Decision.model_json_schema())
         self.assertEqual(json.loads(payload["messages"][0]["content"]), self.inquiries[6].model_dump())
         self.assertEqual((reply.input_tokens, reply.output_tokens), (23, 12))
+
+    def test_haiku_follow_up_request_uses_only_saved_case_data(self):
+        saved = Decision.model_validate_json(decision().text)
+        output = {"sales_brief": "Fix attribution before launch.", "draft_reply": "Could we discuss on a call?"}
+        response = {
+            "stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(output)}],
+            "usage": {"input_tokens": 23, "output_tokens": 12},
+        }
+        with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key"}), patch(
+            "lead_triage.haiku.post_json", return_value=io.StringIO(json.dumps(response))
+        ) as post:
+            reply = Haiku().follow_up(self.original, saved)
+        post.assert_called_once()
+        _, payload = post.call_args.args
+        self.assertEqual(payload["model"], MODEL)
+        self.assertEqual(payload["output_config"]["format"]["schema"], FollowUp.model_json_schema())
+        self.assertEqual(len(payload["messages"]), 1)
+        self.assertEqual(payload["messages"][0]["role"], "user")
+        self.assertEqual(json.loads(payload["messages"][0]["content"]), {
+            "inquiry": self.original.model_dump(), "decision": saved.model_dump(),
+        })
+        self.assertNotIn("tools", payload)
+        self.assertEqual(FollowUp.model_validate_json(reply.text).model_dump(), output)

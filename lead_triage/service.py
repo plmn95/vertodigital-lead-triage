@@ -66,6 +66,13 @@ def send_alert(store, batch, inquiry_id, deliver):
         ).fetchone()
         if related:
             raise ValueError(f"Related alert #{related['inquiry_id']} is {related['status']}")
+        outbound = f"{inquiry.company} {decision.reason}"
+        normalized = " ".join(outbound.casefold().split())
+        local_values = (
+            " ".join(value.casefold().split()) for value in (inquiry.email, inquiry.message)
+        )
+        if any(value and value in normalized for value in local_values):
+            raise ValueError("Alert contains local inquiry text. Review the saved decision before sending.")
         store.db.execute(
             "INSERT INTO deliveries VALUES (?, ?, 'unconfirmed', ?)",
             (inquiry_id, batch, "Delivery was started. Confirm receipt before further action."),

@@ -142,13 +142,20 @@ class Store:
 
     def rows(self, batch):
         return self.db.execute(
-            """SELECT r.*, i.data AS inquiry, d.detail AS delivery_detail,
+            """SELECT r.*, i.data AS inquiry,
                       CASE
-                        WHEN d.status IS NOT NULL THEN d.status
-                        WHEN r.plan = 'planned' AND original.status IN ('sent', 'unconfirmed')
-                            THEN 'suppressed'
-                        WHEN r.plan IN ('planned', 'suppressed') AND original.status = 'failed'
+                        WHEN d.batch = r.batch THEN d.detail
+                        WHEN d.batch IS NOT NULL THEN
+                            'Delivery from batch ' || d.batch || ': ' || d.status || '. ' || d.detail
+                      END AS delivery_detail,
+                      CASE
+                        WHEN d.batch = r.batch THEN d.status
+                        WHEN r.plan IN ('planned', 'suppressed')
+                             AND (d.status = 'failed' OR original.status = 'failed')
                             THEN 'manual review'
+                        WHEN r.plan = 'planned'
+                             AND (d.status IN ('sent', 'unconfirmed') OR original.status IN ('sent', 'unconfirmed'))
+                            THEN 'suppressed'
                         ELSE r.plan
                       END AS alert_status,
                       CASE WHEN original.status = 'failed' AND r.plan IN ('planned', 'suppressed')

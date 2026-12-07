@@ -24,6 +24,7 @@ pitches, student requests, spam, and other non-buyers.
 Route buyers to sales, applicants to HR, relevant partnership pitches to
 partnerships, and other non-buyers to nowhere. Explain the decision in one short
 English sentence grounded in the form. Assess each submission independently.
+Keep the sender's email and verbatim form message out of the reason.
 """
 
 FOLLOW_UP_PROMPT = """Prepare a short English sales brief and English draft reply
