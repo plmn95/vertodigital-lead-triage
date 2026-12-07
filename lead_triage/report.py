@@ -31,9 +31,9 @@ def csv_cell(value):
 def csv_download(records):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(("ID", "Company", "Category", "Destination", "Reason/Error", "Alert Status"))
+    writer.writerow(("Inquiry ID", "Company", "Category", "Destination", "Slack Status", "Reason or Error"))
     for row, (inquiry, category, route, reason) in records:
-        values = (inquiry.id, inquiry.company, category, route, reason, row["alert_status"])
+        values = (inquiry.id, inquiry.company, category, route, row["alert_status"], reason)
         writer.writerow(csv_cell(value) for value in values)
     return b64encode(output.getvalue().encode("utf-8")).decode("ascii")
 

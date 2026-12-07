@@ -22,8 +22,11 @@ SQLite results and generated reports default to the ignored `runs/` directory.
    ```
 
 2. Enter a JSON file path, type `sample` for the fictional inquiries, or pass
-   `run --input PATH` with a UTF-8 JSON array using
-   [fixtures/inquiries.json](fixtures/inquiries.json) as the schema example.
+   `run --input PATH`. Use a nonempty UTF-8 JSON array like
+   [fixtures/inquiries.json](fixtures/inquiries.json). Each inquiry needs a unique
+   signed 64-bit integer `id` and string fields `name`, `email`, `company`, `job_title`,
+   `company_size`, `country`, and `message`. Use an empty string for unknown
+   text fields. Invalid input is rejected before any model or Slack calls.
    Before using real submissions, confirm you have consent to send the submitted
    data to Anthropic and review what an approved Slack alert will disclose.
    The guided run checks both credentials before classifying a fresh batch.
@@ -84,10 +87,10 @@ interruption, payload scope, follow-up validation, and offline report replay.
    from the expected routing or alert plan before proceeding.
 3. After generating the follow-up for a saved, validated hot #1, say, “Sales
    can review the brief and draft before contacting the prospect.”
-   Confirm both address the upcoming EMEA launch, doubled LinkedIn cost per lead,
-   and campaign-to-pipeline attribution gap. Confirm the draft proposes a
-   discovery call and neither output adds facts or promises. Follow-up usage is
-   displayed separately.
+   Confirm the brief covers the upcoming EMEA launch, doubled LinkedIn cost per
+   lead, and campaign-to-pipeline attribution gap. Check that the draft responds
+   to one stated detail and offers a clear next step. Review both for unsupported
+   facts or promises. Follow-up usage is displayed separately.
 4. If you ran the optional Slack demo, show the recorded outcome. The Slack
    header identifies the hot inquiry and company, and the section contains the
    saved reason. If delivery fails or is unconfirmed, check the destination
