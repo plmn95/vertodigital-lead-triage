@@ -8,14 +8,12 @@ from pathlib import Path
 from pydantic import TypeAdapter, ValidationError
 
 from .credentials import credential, setup
+from .guided import DEFAULT_DB, FIXTURES, run_guided
 from .haiku import Haiku
 from .models import Decision, Inquiry
 from .report import write_report
 from .service import AlertSkipped, classify_batch, create_follow_up, saved_hot, send_alert, webhook_sender
 from .store import Store
-
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-
 
 def summarize(store, batch, *, evaluate=False):
     rows = store.rows(batch)
@@ -55,9 +53,13 @@ def summarize(store, batch, *, evaluate=False):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Review VertoDigital contact-form inquiries")
-    parser.add_argument("--db", type=Path, default=Path("runs/triage.sqlite"))
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup", help="Configure credentials in the local .env.local file")
+    guided = commands.add_parser("run", help="Guide triage, alert approval, drafts, and reporting")
+    source = guided.add_mutually_exclusive_group()
+    source.add_argument("--input", type=Path, help="JSON array of inquiries, like fixtures/inquiries.json")
+    source.add_argument("--batch", type=int, help="Resume a completed batch")
     triage = commands.add_parser("triage", help="Classify a batch and plan alerts without sending")
     triage.add_argument("--input", type=Path, default=FIXTURES / "inquiries.json")
     commands.add_parser("eval", help="Classify all 12 fixtures and score the reference labels")
@@ -94,6 +96,8 @@ def main(argv=None):
 
 
 def run(args, store):
+    if args.command == "run":
+        return run_guided(store, args.db, args.input, args.batch)
     if args.command in {"triage", "eval"}:
         evaluate = args.command == "eval"
         source = FIXTURES / "inquiries.json" if evaluate else args.input

@@ -15,6 +15,10 @@ class AlertSkipped(ValueError):
     """The saved alert cannot be sent."""
 
 
+class FollowUpError(ValueError):
+    """The model failed to produce a valid follow-up."""
+
+
 def validation_summary(exc):
     details = []
     for problem in exc.errors(include_url=False, include_context=False, include_input=False):
@@ -64,42 +68,43 @@ def create_follow_up(store, batch, inquiry_id, generate):
         reply = generate(inquiry, decision)
         follow_up = FollowUp.model_validate_json(reply.text)
     except ValidationError:
-        raise ValueError("Haiku returned an invalid sales follow-up") from None
+        raise FollowUpError("Haiku returned an invalid sales follow-up") from None
+    except HTTPError as exc:
+        raise FollowUpError(f"Haiku follow-up request returned HTTP {exc.code}.") from None
     except Exception as exc:
-        raise ValueError(f"Haiku follow-up request failed ({type(exc).__name__})") from None
+        raise FollowUpError(f"Haiku follow-up request failed ({type(exc).__name__})") from None
     usage = (reply.input_tokens, reply.output_tokens)
     store.save_follow_up(batch, inquiry_id, follow_up, usage)
     return usage
 
 
+def alert_payload(store, batch, inquiry_id):
+    try:
+        row, inquiry, decision = saved_hot(store, batch, inquiry_id)
+    except ValidationError:
+        raise AlertSkipped(f"Inquiry #{inquiry_id} has invalid saved data") from None
+    except ValueError as exc:
+        raise AlertSkipped(str(exc)) from None
+    if row["plan"] != "planned" or row["alert_status"] != "planned":
+        raise AlertSkipped(f"Alert for #{inquiry_id} is {row['alert_status']}")
+    related = store.related_delivery(inquiry_id)
+    if related:
+        raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
+    outbound = f"{inquiry.company} {decision.reason}"
+    normalized = " ".join(outbound.casefold().split())
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", inquiry.message)
+    local_values = (
+        " ".join(value.casefold().split())
+        for value in (inquiry.email, inquiry.message, *sentences)
+    )
+    if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
+        raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
+    return hot_alert_payload(inquiry.id, inquiry.company, decision.reason)
+
+
 def send_alert(store, batch, inquiry_id, deliver):
     with store.write():
-        try:
-            row, inquiry, decision = saved_hot(store, batch, inquiry_id)
-        except ValidationError:
-            raise AlertSkipped(f"Inquiry #{inquiry_id} has invalid saved data") from None
-        except ValueError as exc:
-            raise AlertSkipped(str(exc)) from None
-        if row["plan"] != "planned" or row["alert_status"] != "planned":
-            raise AlertSkipped(f"Alert for #{inquiry_id} is {row['alert_status']}")
-        related = store.db.execute(
-            """SELECT d.inquiry_id, d.status FROM deliveries d WHERE
-               d.inquiry_id IN (SELECT original_id FROM results WHERE inquiry_id = ?)
-               OR d.inquiry_id IN (SELECT inquiry_id FROM results WHERE original_id = ?)""",
-            (inquiry_id, inquiry_id),
-        ).fetchone()
-        if related:
-            raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
-        outbound = f"{inquiry.company} {decision.reason}"
-        normalized = " ".join(outbound.casefold().split())
-        sentences = re.split(r"(?<=[.!?])\s+|\n+", inquiry.message)
-        local_values = (
-            " ".join(value.casefold().split())
-            for value in (inquiry.email, inquiry.message, *sentences)
-        )
-        if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
-            raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
-        payload = hot_alert_payload(inquiry.id, inquiry.company, decision.reason)
+        payload = alert_payload(store, batch, inquiry_id)
         store.db.execute(
             "INSERT INTO deliveries VALUES (?, ?, 'unconfirmed', ?)",
             (inquiry_id, batch, "Delivery was started. Confirm receipt before further action."),

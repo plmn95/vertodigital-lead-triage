@@ -1,15 +1,45 @@
+import csv
+import io
+import unicodedata
+from base64 import b64encode
 from html import escape
 from pathlib import Path
 
 from .models import Decision, FollowUp, Inquiry
 
 
-def render_row(row):
+def report_fields(row):
     inquiry = Inquiry.model_validate_json(row["inquiry"])
     decision = Decision.model_validate_json(row["decision"]) if row["decision"] else None
     category = decision.category if decision else "error"
     reason = decision.reason if decision else row["error"]
     route = decision.destination if decision else "Unassigned"
+    return inquiry, category, route, reason
+
+
+def csv_cell(value):
+    if not isinstance(value, str):
+        return value
+    for character in unicodedata.normalize("NFKC", value):
+        if character in "=+-@\t\r\n":
+            return "'" + value
+        if not (character.isspace() or unicodedata.category(character) in {"Cc", "Cf"}):
+            break
+    return value
+
+
+def csv_download(records):
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("ID", "Company", "Category", "Destination", "Reason/Error", "Alert Status"))
+    for row, (inquiry, category, route, reason) in records:
+        values = (inquiry.id, inquiry.company, category, route, reason, row["alert_status"])
+        writer.writerow(csv_cell(value) for value in values)
+    return b64encode(output.getvalue().encode("utf-8")).decode("ascii")
+
+
+def render_row(row, fields):
+    inquiry, category, route, reason = fields
     status = row["alert_status"]
     original = row["original_id"]
     resend = ""
@@ -25,6 +55,8 @@ def render_row(row):
         follow = f"""
         <h3>Sales brief</h3><p class="message">{escape(record.sales_brief)}</p>
         <h3>Draft reply</h3><p class="message">{escape(record.draft_reply)}</p>"""
+    elif row["follow_up_error"]:
+        follow = f'<p class="review">Follow-up error: {escape(row["follow_up_error"])}</p>'
     fields = [inquiry.company, inquiry.job_title, inquiry.company_size, inquiry.country, inquiry.email]
     metadata = " · ".join(escape(field) for field in fields if field)
     return f"""
@@ -33,7 +65,7 @@ def render_row(row):
       <p class="metadata">{metadata}</p>
       <blockquote class="message">{escape(inquiry.message)}</blockquote>
       <dl>
-        <div><dt>Category</dt><dd>{escape(category if decision else "Triage error")}</dd></div>
+        <div><dt>Category</dt><dd>{escape(category if row["decision"] else "Triage error")}</dd></div>
         <div><dt>Destination</dt><dd>{escape(route)}</dd></div>
         <div><dt>Alert</dt><dd>{escape(status)}</dd></div>
       </dl>
@@ -45,7 +77,9 @@ def render_row(row):
 
 
 def write_report(store, batch, path):
-    cards = "\n".join(render_row(row) for row in store.rows(batch))
+    records = [(row, report_fields(row)) for row in store.rows(batch)]
+    cards = "\n".join(render_row(row, fields) for row, fields in records)
+    download = csv_download(records)
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(f"""<!doctype html>
@@ -69,17 +103,25 @@ def write_report(store, batch, path):
   .review {{ color: #834509; }}
   .review:empty {{ display: none; }}
   select {{ font: inherit; margin-inline-start: .5rem; }}
+  .controls {{ display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }}
+  .controls a {{ color: #284f80; text-underline-offset: .15em; }}
+  .controls :focus-visible {{ outline: 2px solid #284f80; outline-offset: 3px; }}
 </style>
 </head>
 <body>
 <main>
 <h1>VertoDigital lead review</h1>
 <p>Batch {batch}</p>
-<label for="category">Category</label>
-<select id="category">
-  <option value="">All inquiries</option><option>hot</option><option>warm</option>
-  <option>cold</option><option>not a lead</option><option value="error">Triage errors</option>
-</select>
+<div class="controls">
+  <div>
+    <label for="category">Category</label>
+    <select id="category">
+      <option value="">All inquiries</option><option>hot</option><option>warm</option>
+      <option>cold</option><option>not a lead</option><option value="error">Triage errors</option>
+    </select>
+  </div>
+  <a download="batch-{batch}-results.csv" href="data:text/csv;charset=utf-8;base64,{download}">Download all results as CSV</a>
+</div>
 {cards}
 </main>
 <script>
