@@ -2,9 +2,11 @@ from html import escape
 
 
 def hot_alert_payload(inquiry_id, company, reason):
-    header = f"Hot lead #{inquiry_id} · {company}"
-    if len(header) > 150:
-        header = header[:149] + "…"
+    suffix = f" · Hot lead · Inquiry #{inquiry_id}"
+    company_limit = 150 - len(suffix)
+    if len(company) > company_limit:
+        company = company[:company_limit - 1] + "…"
+    header = company + suffix
 
     return {
         "text": escape(f"{header}\n{reason}", quote=False),
