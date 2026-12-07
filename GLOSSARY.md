@@ -10,7 +10,12 @@ One contact-form submission. A person can send multiple **Inquiries** about the 
 
 **Client fit**
 
-Evidence that the prospective client resembles the agency's target profile of B2B technology and SaaS companies. Sector, company size or funding stage, target market, and the sender's role are signals that can be weighed together when fields are missing.
+Evidence that the prospect resembles the agency's ideal client. The ideal client
+is a B2B technology or SaaS company with roughly 100–2,000 employees or Series B
+funding or later. It sells into the US, UK, or EU, and the contact typically leads
+marketing, growth, or RevOps. Size and funding are alternative signals, and
+missing signals do not automatically disqualify an inquiry. Client fit is
+assessed separately from service fit and buying intent.
 
 **Service fit**
 
