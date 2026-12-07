@@ -155,10 +155,10 @@ class DemoTests(unittest.TestCase):
         batch = self.classify(self.original)
         self.assertEqual(send_alert(self.store, batch, 1, self.deliver), "sent")
         self.deliver.assert_called_once_with({
-            "text": "Hot lead #1 · Fernbrook Analytics\nThe buyer has a concrete project.",
+            "text": "Fernbrook Analytics · Hot lead · Inquiry #1\nThe buyer has a concrete project.",
             "mrkdwn": False,
             "blocks": [
-                {"type": "header", "text": {"type": "plain_text", "text": "Hot lead #1 · Fernbrook Analytics"}},
+                {"type": "header", "text": {"type": "plain_text", "text": "Fernbrook Analytics · Hot lead · Inquiry #1"}},
                 {"type": "section", "text": {"type": "plain_text", "text": "The buyer has a concrete project."}},
             ],
         })
@@ -191,7 +191,7 @@ class DemoTests(unittest.TestCase):
 
         self.deliver.assert_called_once()
         payload = self.deliver.call_args.args[0]
-        self.assertEqual(payload["blocks"][0]["text"]["text"], f"Hot lead #4 · {inquiry.company}")
+        self.assertEqual(payload["blocks"][0]["text"]["text"], f"{inquiry.company} · Hot lead · Inquiry #4")
         for private in (inquiry.email, inquiry.message, draft.sales_brief, draft.draft_reply):
             self.assertNotIn(private, json.dumps(payload, ensure_ascii=False))
 
@@ -207,7 +207,7 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(main(flags), 0)
         headers = [call.args[1]["blocks"][0]["text"]["text"] for call in post.call_args_list]
         self.assertEqual(headers, [
-            f"Hot lead #{item.id} · {item.company}" for item in self.inquiries if item.id in {1, 4, 8}
+            f"{item.company} · Hot lead · Inquiry #{item.id}" for item in self.inquiries if item.id in {1, 4, 8}
         ])
         for inquiry_id, status in ((1, "sent"), (4, "failed"), (8, "unconfirmed")):
             self.assertIn(f"Alert for #{inquiry_id}: {status}", stdout.getvalue())
@@ -220,7 +220,7 @@ class DemoTests(unittest.TestCase):
         batch = self.classify(inquiry, reply=lambda item: decision(reason="The buyer requested A & B."))
         self.assertEqual(send_alert(self.store, batch, 1, self.deliver), "sent")
         payload = self.deliver.call_args.args[0]
-        header = "Hot lead #1 · " + "A" * 135 + "…"
+        header = "A" * 125 + "… · Hot lead · Inquiry #1"
         self.assertEqual(len(header), 150)
         self.assertEqual(payload["blocks"][0]["text"]["text"], header)
         self.assertEqual(payload["blocks"][1]["text"]["text"], "The buyer requested A & B.")
