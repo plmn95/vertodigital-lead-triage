@@ -1,15 +1,65 @@
 # VertoDigital lead triage
 
-Classify 12 fictional contact-form inquiries with Claude Haiku, review the saved
-decisions in a standalone HTML report, and prepare one sales follow-up. SQLite
-results and generated reports default to the ignored `runs/` directory.
+## Start here
 
-## Setup and credential-free checks
+### View the demo
+
+Open the [saved demo report](docs/sample-report.html) in a browser to review
+all 12 fictional inquiries, their saved alert statuses, and the sales brief
+and draft for inquiry #1. The standalone HTML opens offline with no credentials.
+
+### Run it yourself
+
+SQLite results and generated reports default to the ignored `runs/` directory.
+
+1. From a fresh checkout, run these commands from the repository root with
+   Python 3.12.
+
+   ```sh
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   python -m lead_triage setup
+   ```
+
+   Enter your own Anthropic API key at the hidden prompt. Leave the optional
+   Slack webhook prompt blank to skip it. Blank input also preserves saved
+   values. Setup stores entered values in the Git-ignored, owner-only
+   `.env.local`. Environment variables take precedence, so you can also
+   supply credentials through your secret manager.
+
+2. Run the eval and open the generated `runs/report.html` in a browser.
+   The eval saves results even when it exits with status 1 for mismatches
+   or triage errors. Review the saved decisions before continuing.
+
+   ```sh
+   python -m lead_triage eval
+   python -m lead_triage report
+   ```
+
+3. If the saved inquiry #1 is hot, generate its sales follow-up and reopen
+   the regenerated report from the same batch.
+
+   ```sh
+   python -m lead_triage follow-up 1
+   python -m lead_triage report
+   ```
+
+### Optional Slack test
+
+Run setup again to enter the webhook for an approved test destination, or
+supply `SLACK_WEBHOOK_URL` in your environment. Use the batch number printed
+by the eval. The first run in a fresh database is batch 1. Send one planned
+hot alert and confirm its receipt before reopening the report.
 
 ```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m lead_triage notify --batch 1 --id 1
+python -m lead_triage report --batch 1
+```
+
+## Credential-free checks
+
+```sh
 python -m unittest discover -s tests -v
 ```
 
@@ -17,18 +67,8 @@ The **Python tests** PR check runs the same suite on Python 3.12. The suite
 uses synthetic responses and a stub webhook. It checks malformed responses,
 routing validation, resend handling, durable attempts after timeout and
 interruption, payload scope, follow-up validation, and offline report replay.
-The worker ran the suite using cached Python 3.11 dependencies because package
-downloads were unavailable and checked compilation with Python 3.12.
 
 ## Operator demo in English
-
-Load `ANTHROPIC_API_KEY` into your local environment using your usual secret
-manager. Run these commands from the repository root.
-
-```sh
-python -m lead_triage eval
-python -m lead_triage report
-```
 
 1. Say, “We sent one structured Haiku request per inquiry. The eval scored five
    reference labels after all 12 results were saved.” Show the agreement,
@@ -39,32 +79,16 @@ python -m lead_triage report
    Try the warm filter, show the actual SEO request in #7 and the original
    Bulgarian text in #8, and show how #9 links to #1. Explain any deviations
    from the expected routing or alert plan before proceeding.
-3. For a saved, validated hot #1, generate one follow-up, then regenerate the
-   report from the same batch.
-
-   ```sh
-   python -m lead_triage follow-up 1
-   python -m lead_triage report
-   ```
-
-   Say, “Sales can review the brief and draft before contacting the prospect.”
+3. After generating the follow-up for a saved, validated hot #1, say, “Sales
+   can review the brief and draft before contacting the prospect.”
    Confirm both address the upcoming EMEA launch, doubled LinkedIn cost per lead,
    and campaign-to-pipeline attribution gap. Confirm the draft proposes a
    discovery call and neither output adds facts or promises. Follow-up usage is
    displayed separately.
-4. Load `SLACK_WEBHOOK_URL` for the approved Slack test channel or webhook.site
-   into your local environment. Send the one explicit demo alert and confirm
-   receipt at the destination.
-
-   ```sh
-   python -m lead_triage demo-alert
-   python -m lead_triage report
-   ```
-
-   Show the recorded outcome. The Slack header identifies the hot inquiry
-   and company, and the section contains the saved reason. If delivery fails
-   or is unconfirmed, check the destination manually. The CLI blocks repeat
-   attempts.
+4. If you ran the optional Slack demo, show the recorded outcome. The Slack
+   header identifies the hot inquiry and company, and the section contains the
+   saved reason. If delivery fails or is unconfirmed, check the destination
+   manually. The CLI blocks repeat attempts.
 
 Use an explicit saved batch to notify by inquiry ID or send all eligible
 planned hot alerts in that batch. Replace `N` with the saved batch number.
@@ -76,9 +100,9 @@ python -m lead_triage notify --batch N --all
 ```
 
 Bulk mode skips ineligible and previously attempted alerts. It prints each
-attempt's outcome and exits with status 1 if any attempt fails, is
-unconfirmed, or is blocked by the final delivery check. A bulk run with
-no eligible planned alerts exits successfully with zero sends.
+attempt's outcome and exits with status 1 if any delivery fails or is
+unconfirmed. A bulk run with no eligible planned alerts exits successfully
+with zero sends.
 
 Use `python -m lead_triage triage` for classification and alert planning
 without scoring or sending. `triage --input PATH` accepts a JSON array with the
