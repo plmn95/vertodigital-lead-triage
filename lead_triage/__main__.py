@@ -113,13 +113,13 @@ def run(args, store):
             row["inquiry_id"] for row in store.rows(batch)
             if row["plan"] == row["alert_status"] == "planned"
         ]
-        return notify_alerts(store, batch, inquiry_ids)
+        return notify_alerts(store, batch, inquiry_ids, bulk=True)
     else:
         return notify_alerts(store, batch, [args.id])
     return 0
 
 
-def notify_alerts(store, batch, inquiry_ids):
+def notify_alerts(store, batch, inquiry_ids, *, bulk=False):
     if not inquiry_ids:
         print(f"No eligible planned alerts in batch {batch}.")
         return 0
@@ -131,7 +131,7 @@ def notify_alerts(store, batch, inquiry_ids):
             status = send_alert(store, batch, inquiry_id, deliver)
         except AlertSkipped as exc:
             print(f"Skipped #{inquiry_id}: {exc}")
-            unsuccessful = True
+            unsuccessful |= not bulk
         else:
             print(f"Alert for #{inquiry_id}: {status}")
             unsuccessful |= status != "sent"

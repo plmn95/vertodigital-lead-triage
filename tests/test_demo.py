@@ -156,6 +156,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(send_alert(self.store, batch, 1, self.deliver), "sent")
         self.deliver.assert_called_once_with({
             "text": "Hot lead #1 · Fernbrook Analytics\nThe buyer has a concrete project.",
+            "mrkdwn": False,
             "blocks": [
                 {"type": "header", "text": {"type": "plain_text", "text": "Hot lead #1 · Fernbrook Analytics"}},
                 {"type": "section", "text": {"type": "plain_text", "text": "The buyer has a concrete project."}},
@@ -224,6 +225,28 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(payload["blocks"][0]["text"]["text"], header)
         self.assertEqual(payload["blocks"][1]["text"]["text"], "The buyer requested A & B.")
         self.assertEqual(payload["text"], f"{header}\nThe buyer requested A &amp; B.")
+
+    def test_notify_all_skips_original_if_related_resend_was_sent(self):
+        original_batch = self.classify(self.original)
+        resend_batch = self.classify(self.resend)
+        self.assertEqual(send_alert(self.store, resend_batch, 9, Mock()), "sent")
+        flags = ["--db", str(self.root / "state.sqlite"), "notify", "--batch", str(original_batch), "--all"]
+        stdout = io.StringIO()
+        with patch("lead_triage.__main__.webhook_sender", return_value=self.deliver), redirect_stdout(stdout):
+            self.assertEqual(main(flags), 0)
+        self.assertIn("Related alert #9 is sent", stdout.getvalue())
+        self.assertIsNone(self.store.delivery(1))
+        self.deliver.assert_not_called()
+
+    def test_alert_blocks_a_verbatim_sentence_from_a_longer_inquiry(self):
+        inquiry = self.original.model_copy(update={
+            "message": "Our launch is confidential. We need attribution help.",
+        })
+        batch = self.classify(inquiry, reply=lambda item: decision(reason="Our launch is confidential."))
+        with self.assertRaisesRegex(ValueError, "local inquiry text"):
+            send_alert(self.store, batch, 1, self.deliver)
+        self.assertIsNone(self.store.delivery(1))
+        self.deliver.assert_not_called()
 
     def test_delivery_is_attributed_to_the_batch_that_sent_it(self):
         first = self.classify(self.original)

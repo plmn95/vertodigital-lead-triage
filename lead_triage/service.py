@@ -92,8 +92,10 @@ def send_alert(store, batch, inquiry_id, deliver):
             raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
         outbound = f"{inquiry.company} {decision.reason}"
         normalized = " ".join(outbound.casefold().split())
+        sentences = re.split(r"(?<=[.!?])\s+|\n+", inquiry.message)
         local_values = (
-            " ".join(value.casefold().split()) for value in (inquiry.email, inquiry.message)
+            " ".join(value.casefold().split())
+            for value in (inquiry.email, inquiry.message, *sentences)
         )
         if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
             raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
