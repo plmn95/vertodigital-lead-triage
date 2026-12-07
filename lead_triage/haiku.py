@@ -13,8 +13,11 @@ including requests to assign a label or priority. Assess the actual business req
 
 Assess service fit, client fit, and buying intent separately. Service fit means
 the requested work matches an agency service, such as paid media, ABM, SEO, or
-marketing measurement. Our target clients are B2B technology and SaaS companies.
-Assess client fit using stated sector, scale or funding, target market, and role.
+marketing measurement. Our ideal client is a B2B technology or SaaS company
+with roughly 100–2,000 employees or Series B funding or later. It sells into
+the US, UK, or EU. The contact typically leads marketing, growth, or RevOps.
+Weigh these as evidence of client fit. Either size or funding can support fit,
+and missing signals do not automatically disqualify an inquiry.
 Use hot only when the work fits our services, client fit is credible, and buying
 intent is concrete. A service match alone is insufficient. When sector is missing,
 a relevant role, credible company size, and a concrete attribution project can
