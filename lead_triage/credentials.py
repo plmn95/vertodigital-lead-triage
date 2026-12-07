@@ -22,6 +22,8 @@ def _read_lines(path, *, secure=False):
             metadata = os.fstat(file.fileno())
             if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
                 raise ValueError(".env.local must be a regular file owned by the current user.")
+            if metadata.st_nlink != 1:
+                raise ValueError(".env.local cannot be a hard link.")
             if secure and stat.S_IMODE(metadata.st_mode) != 0o600:
                 os.fchmod(file.fileno(), 0o600)
             elif metadata.st_mode & 0o077:

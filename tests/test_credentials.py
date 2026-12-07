@@ -72,6 +72,17 @@ class CredentialTests(unittest.TestCase):
         self.assertTrue(self.local.is_symlink())
         self.assertEqual(other_file.read_bytes(), original)
 
+    def test_setup_does_not_change_permissions_on_a_hard_link_target(self):
+        other_file = self.root / "other"
+        original = b"ANTHROPIC_API_KEY=dummy-other\n"
+        other_file.write_bytes(original)
+        other_file.chmod(0o644)
+        os.link(other_file, self.local)
+        with patch("getpass.getpass", side_effect=["", ""]), redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["setup"]), 1)
+        self.assertEqual(stat.S_IMODE(other_file.stat().st_mode), 0o644)
+        self.assertEqual(other_file.read_bytes(), original)
+
     def test_hidden_input_failure_does_not_save_partial_setup(self):
         with patch("getpass.getpass", side_effect=["dummy-key", getpass.GetPassWarning]), redirect_stderr(io.StringIO()):
             self.assertEqual(main(["setup"]), 1)
