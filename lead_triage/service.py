@@ -8,6 +8,18 @@ from .http import post_json
 from .models import Decision, FollowUp, Inquiry
 
 
+def validation_summary(exc):
+    details = []
+    for problem in exc.errors(include_url=False, include_context=False, include_input=False):
+        location = problem["loc"]
+        field = location[0] if location and location[0] in Decision.model_fields else "decision"
+        error_type = problem["type"]
+        if error_type == "triage_route":
+            field = "category/destination"
+        details.append(f"{field}: {error_type}")
+    return ", ".join(dict.fromkeys(details))
+
+
 def classify_batch(store, inquiries, classify):
     if not inquiries or len({inquiry.id for inquiry in inquiries}) != len(inquiries):
         raise ValueError("Supply at least one inquiry with unique IDs")
@@ -19,8 +31,8 @@ def classify_batch(store, inquiries, classify):
             reply = classify(inquiry)
             usage = (reply.input_tokens, reply.output_tokens)
             decision = Decision.model_validate_json(reply.text)
-        except ValidationError:
-            error = "Haiku returned an invalid triage decision."
+        except ValidationError as exc:
+            error = f"Haiku returned an invalid triage decision ({validation_summary(exc)})."
         except HTTPError as exc:
             error = f"Haiku request returned HTTP {exc.code}."
         except Exception as exc:

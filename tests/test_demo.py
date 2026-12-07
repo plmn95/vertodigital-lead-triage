@@ -78,6 +78,18 @@ class DemoTests(unittest.TestCase):
         batch = self.classify(self.original, reply=lambda inquiry: decision("hot", "HR"))
         self.assertIsNotNone(self.store.rows(batch)[0]["error"])
 
+    def test_inconsistent_cold_route_records_safe_error_and_no_alert(self):
+        batch = self.classify(
+            self.inquiries[4],
+            reply=lambda inquiry: decision("cold", "nowhere", "The budget is below scope."),
+        )
+        row = self.store.rows(batch)[0]
+        self.assertIsNone(row["decision"])
+        self.assertIn("category/destination: triage_route", row["error"])
+        self.assertNotIn("The budget is below scope.", row["error"])
+        self.assertEqual(row["alert_status"], "not eligible")
+        self.deliver.assert_not_called()
+
     def test_decision_accepts_dotted_initialism_in_one_sentence(self):
         reason = "The U.S. SaaS buyer has a concrete attribution project."
         self.assertEqual(Decision(category="hot", destination="sales", reason=reason).reason, reason)
@@ -275,7 +287,10 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(url, "https://api.anthropic.com/v1/messages")
         self.assertEqual(payload["model"], MODEL)
         self.assertEqual(payload["output_config"]["format"]["schema"], Decision.model_json_schema())
-        self.assertEqual(json.loads(payload["messages"][0]["content"]), self.inquiries[6].model_dump())
+        self.assertEqual(
+            json.loads(payload["messages"][0]["content"]),
+            self.inquiries[6].model_dump(exclude={"email"}),
+        )
         self.assertEqual((reply.input_tokens, reply.output_tokens), (23, 12))
 
     def test_haiku_follow_up_request_uses_only_saved_case_data(self):

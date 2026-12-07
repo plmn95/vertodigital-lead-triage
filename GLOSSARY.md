@@ -12,6 +12,10 @@ One contact-form submission. A person can send multiple **Inquiries** about the 
 
 Evidence that the prospective client resembles the agency's ideal client. Sector, company size or funding stage, target market, and the sender's role are signals that can be weighed together when fields are missing.
 
+**Service fit**
+
+Evidence that the work requested in an **Inquiry** matches an agency service.
+
 **Buying signal**
 
 Evidence that the sender is considering paying for the agency's services, such as a concrete project or a request to discuss an engagement.
@@ -26,7 +30,7 @@ The **Triage decision** label. Categories are **Hot lead**, **Warm lead**, **Col
 
 **Hot lead**
 
-An **Inquiry** with credible **Client fit** and a concrete **Buying signal**.
+An **Inquiry** with **Service fit**, credible **Client fit**, and a concrete **Buying signal**.
 
 **Warm lead**
 

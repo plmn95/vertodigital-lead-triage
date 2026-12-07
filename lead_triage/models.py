@@ -2,6 +2,7 @@ import re
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 
 class Inquiry(BaseModel):
@@ -27,7 +28,9 @@ class Decision(BaseModel):
     @model_validator(mode="after")
     def check_route(self) -> Self:
         if (self.category != "not a lead") != (self.destination == "sales"):
-            raise ValueError("Buyer categories must route to sales and all others must route elsewhere")
+            raise PydanticCustomError(
+                "triage_route", "Buyer categories must route to sales and all others must route elsewhere"
+            )
         return self
 
     @field_validator("reason")
