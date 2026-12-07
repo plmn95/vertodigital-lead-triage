@@ -8,11 +8,16 @@ from .http import post_json
 from .models import Decision, FollowUp, Inquiry
 from .slack import hot_alert_payload
 
+TRIAGE_AUTH_ERROR = "Haiku request returned HTTP 401."
 EMAIL_ADDRESS = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 class AlertSkipped(ValueError):
     """The saved alert cannot be sent."""
+
+
+class FollowUpError(ValueError):
+    """The model failed to produce a valid follow-up."""
 
 
 def validation_summary(exc):
@@ -63,43 +68,52 @@ def create_follow_up(store, batch, inquiry_id, generate):
     try:
         reply = generate(inquiry, decision)
         follow_up = FollowUp.model_validate_json(reply.text)
+        usage = (reply.input_tokens, reply.output_tokens)
     except ValidationError:
-        raise ValueError("Haiku returned an invalid sales follow-up") from None
+        raise FollowUpError("Haiku returned an invalid sales follow-up") from None
+    except HTTPError as exc:
+        raise FollowUpError(f"Haiku follow-up request returned HTTP {exc.code}.") from None
     except Exception as exc:
-        raise ValueError(f"Haiku follow-up request failed ({type(exc).__name__})") from None
-    usage = (reply.input_tokens, reply.output_tokens)
+        raise FollowUpError(f"Haiku follow-up request failed ({type(exc).__name__})") from None
+    if any(type(tokens) is not int or not 0 <= tokens < 2**63 for tokens in usage):
+        raise FollowUpError("Haiku returned invalid follow-up token usage.")
     store.save_follow_up(batch, inquiry_id, follow_up, usage)
     return usage
 
 
+def triage_credential_rejected(store, batch):
+    return store.has_triage_error(batch, TRIAGE_AUTH_ERROR)
+
+
+def alert_payload(store, batch, inquiry_id):
+    if triage_credential_rejected(store, batch):
+        raise AlertSkipped("Anthropic rejected the triage credential. Slack sends are blocked for this batch.")
+    try:
+        row, inquiry, decision = saved_hot(store, batch, inquiry_id)
+    except ValidationError:
+        raise AlertSkipped(f"Inquiry #{inquiry_id} has invalid saved data") from None
+    except ValueError as exc:
+        raise AlertSkipped(str(exc)) from None
+    if row["plan"] != "planned" or row["alert_status"] != "planned":
+        raise AlertSkipped(f"Alert for #{inquiry_id} is {row['alert_status']}")
+    related = store.related_delivery(inquiry_id)
+    if related:
+        raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
+    outbound = f"{inquiry.company} {decision.reason}"
+    normalized = " ".join(outbound.casefold().split())
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", inquiry.message)
+    local_values = (
+        " ".join(value.casefold().split())
+        for value in (inquiry.email, inquiry.message, *sentences)
+    )
+    if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
+        raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
+    return hot_alert_payload(inquiry.id, inquiry.company, decision.reason)
+
+
 def send_alert(store, batch, inquiry_id, deliver):
     with store.write():
-        try:
-            row, inquiry, decision = saved_hot(store, batch, inquiry_id)
-        except ValidationError:
-            raise AlertSkipped(f"Inquiry #{inquiry_id} has invalid saved data") from None
-        except ValueError as exc:
-            raise AlertSkipped(str(exc)) from None
-        if row["plan"] != "planned" or row["alert_status"] != "planned":
-            raise AlertSkipped(f"Alert for #{inquiry_id} is {row['alert_status']}")
-        related = store.db.execute(
-            """SELECT d.inquiry_id, d.status FROM deliveries d WHERE
-               d.inquiry_id IN (SELECT original_id FROM results WHERE inquiry_id = ?)
-               OR d.inquiry_id IN (SELECT inquiry_id FROM results WHERE original_id = ?)""",
-            (inquiry_id, inquiry_id),
-        ).fetchone()
-        if related:
-            raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
-        outbound = f"{inquiry.company} {decision.reason}"
-        normalized = " ".join(outbound.casefold().split())
-        sentences = re.split(r"(?<=[.!?])\s+|\n+", inquiry.message)
-        local_values = (
-            " ".join(value.casefold().split())
-            for value in (inquiry.email, inquiry.message, *sentences)
-        )
-        if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
-            raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
-        payload = hot_alert_payload(inquiry.id, inquiry.company, decision.reason)
+        payload = alert_payload(store, batch, inquiry_id)
         store.db.execute(
             "INSERT INTO deliveries VALUES (?, ?, 'unconfirmed', ?)",
             (inquiry_id, batch, "Delivery was started. Confirm receipt before further action."),
@@ -129,7 +143,8 @@ def send_alert(store, batch, inquiry_id, deliver):
 
 def webhook_sender(url):
     parsed = urlsplit(url or "")
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.port == 0
+            or parsed.username or parsed.password or any(character.isspace() for character in url)):
         raise ValueError("Set SLACK_WEBHOOK_URL to the approved HTTPS webhook")
     # Only one POST, with redirects disabled by post_json.
     def deliver(payload):

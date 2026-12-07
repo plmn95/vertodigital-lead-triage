@@ -12,38 +12,41 @@ and draft for inquiry #1. The standalone HTML opens offline with no credentials.
 
 SQLite results and generated reports default to the ignored `runs/` directory.
 
-1. From a fresh checkout, run these commands from the repository root with
-   Python 3.12.
+1. From a fresh checkout, use Python 3.12 from the repository root.
 
    ```sh
    python3.12 -m venv .venv
    source .venv/bin/activate
    python -m pip install -r requirements.txt
-   python -m lead_triage setup
+   python -m lead_triage run
    ```
 
-   Enter your own Anthropic API key at the hidden prompt. Leave the optional
-   Slack webhook prompt blank to skip it. Blank input also preserves saved
-   values. Setup stores entered values in the Git-ignored, owner-only
-   `.env.local`. Environment variables take precedence, so you can also
-   supply credentials through your secret manager.
+2. Enter a JSON file path, type `sample` for the fictional inquiries, or pass
+   `run --input PATH` with a UTF-8 JSON array using
+   [fixtures/inquiries.json](fixtures/inquiries.json) as the schema example.
+   Before using real submissions, confirm you have consent to send the submitted
+   data to Anthropic and review what an approved Slack alert will disclose.
+   The guided run checks both credentials before classifying a fresh batch.
+   Use the hidden setup prompts or provide `ANTHROPIC_API_KEY` and
+   `SLACK_WEBHOOK_URL` through your environment. Environment values take
+   precedence over the owner-only, ignored `.env.local`.
 
-2. Run the eval and open the generated `runs/report.html` in a browser.
-   The eval saves results even when it exits with status 1 for mismatches
-   or triage errors. Review the saved decisions before continuing.
+3. Review the planned hot alert IDs. Enter the webhook's intended channel and
+   explicitly approve the listed sends to use Slack. Leave either prompt
+   blank to skip sending. Verify receipt in Slack if you approve delivery.
+   Sales briefs and draft replies are saved locally for review.
 
-   ```sh
-   python -m lead_triage eval
-   python -m lead_triage report
-   ```
+4. Open the printed HTML report path, normally `runs/report.html`. Use
+   **Download all results as CSV** to export the complete batch with any
+   category filter active. Use the printed resume command, or
+   `python -m lead_triage run --batch N`, to reuse saved triage and retry
+   missing drafts. Slack can only be approved for eligible alerts without a
+   previous delivery attempt. Check failed or unconfirmed attempts manually.
 
-3. If the saved inquiry #1 is hot, generate its sales follow-up and reopen
-   the regenerated report from the same batch.
-
-   ```sh
-   python -m lead_triage follow-up 1
-   python -m lead_triage report
-   ```
+Use `eval` to score the fictional sample without sending, `report` to
+reopen saved results, and `follow-up 1` to generate an individual sales brief
+and draft for a saved hot inquiry. To inspect triage without sending alerts
+or generating drafts, use `triage`.
 
 ### Optional Slack test
 

@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS follow_ups (
     PRIMARY KEY (batch, inquiry_id),
     FOREIGN KEY (batch, inquiry_id) REFERENCES results(batch, inquiry_id)
 );
+CREATE TABLE IF NOT EXISTS follow_up_errors (
+    batch INTEGER NOT NULL,
+    inquiry_id INTEGER NOT NULL,
+    error TEXT NOT NULL,
+    PRIMARY KEY (batch, inquiry_id),
+    FOREIGN KEY (batch, inquiry_id) REFERENCES results(batch, inquiry_id)
+);
 """
 
 RESEND = re.compile(r"\b(resend(?:ing)?|re-sending|sent (?:it )?again|submitting again)\b", re.I)
@@ -98,6 +105,14 @@ class Store:
         ).fetchone()
         return row["status"] if row else None
 
+    def related_delivery(self, inquiry_id):
+        return self.db.execute(
+            """SELECT d.inquiry_id, d.status FROM deliveries d WHERE
+               d.inquiry_id IN (SELECT original_id FROM results WHERE inquiry_id = ?)
+               OR d.inquiry_id IN (SELECT inquiry_id FROM results WHERE original_id = ?)""",
+            (inquiry_id, inquiry_id),
+        ).fetchone()
+
     def original(self, inquiry):
         if not RESEND.search(inquiry.message):
             return None, ""
@@ -140,6 +155,11 @@ class Store:
                  error, original, plan, review, *usage),
             )
 
+    def has_triage_error(self, batch, error):
+        return self.db.execute(
+            "SELECT 1 FROM results WHERE batch = ? AND error = ? LIMIT 1", (batch, error)
+        ).fetchone() is not None
+
     def rows(self, batch):
         return self.db.execute(
             """SELECT r.*, i.data AS inquiry,
@@ -161,13 +181,16 @@ class Store:
                       CASE WHEN original.status = 'failed' AND r.plan IN ('planned', 'suppressed')
                            THEN 'Original #' || r.original_id || ' has a confirmed delivery failure.'
                            ELSE r.review END AS review_note,
-                      f.data AS follow_up, original_result.inquiry_id AS original_in_batch
+                      f.data AS follow_up, e.error AS follow_up_error,
+                      original.status AS original_delivery,
+                      original_result.inquiry_id AS original_in_batch
                FROM results r JOIN inquiries i ON i.id = r.inquiry_id
                LEFT JOIN deliveries d ON d.inquiry_id = r.inquiry_id
                LEFT JOIN results original_result
                     ON original_result.batch = r.batch AND original_result.inquiry_id = r.original_id
                LEFT JOIN deliveries original ON original.inquiry_id = r.original_id
                LEFT JOIN follow_ups f ON f.batch = r.batch AND f.inquiry_id = r.inquiry_id
+               LEFT JOIN follow_up_errors e ON e.batch = r.batch AND e.inquiry_id = r.inquiry_id
                WHERE r.batch = ? ORDER BY r.inquiry_id""",
             (batch,),
         ).fetchall()
@@ -177,4 +200,17 @@ class Store:
             self.db.execute(
                 "INSERT OR REPLACE INTO follow_ups VALUES (?, ?, ?, ?, ?)",
                 (batch, inquiry_id, follow_up.model_dump_json(), *usage),
+            )
+            self.db.execute(
+                "DELETE FROM follow_up_errors WHERE batch = ? AND inquiry_id = ?", (batch, inquiry_id)
+            )
+
+    def save_follow_up_error(self, batch, inquiry_id, error):
+        with self.write():
+            self.db.execute(
+                """INSERT OR REPLACE INTO follow_up_errors
+                   SELECT ?, ?, ? WHERE NOT EXISTS (
+                       SELECT 1 FROM follow_ups WHERE batch = ? AND inquiry_id = ?
+                   )""",
+                (batch, inquiry_id, error, batch, inquiry_id),
             )
