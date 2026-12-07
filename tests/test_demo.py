@@ -380,7 +380,8 @@ class DemoTests(unittest.TestCase):
 
     def test_haiku_follow_up_request_uses_only_saved_case_data(self):
         saved = Decision.model_validate_json(decision().text)
-        output = {"sales_brief": "Fix attribution before launch.", "draft_reply": "Could we discuss on a call?"}
+        inquiry = self.inquiries[7]
+        output = {"sales_brief": "UK LinkedIn ABM inquiry.", "draft_reply": "Кой ден е удобен за разговор?"}
         response = {
             "stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(output)}],
             "usage": {"input_tokens": 23, "output_tokens": 12},
@@ -388,15 +389,17 @@ class DemoTests(unittest.TestCase):
         with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key"}), patch(
             "lead_triage.haiku.post_json", return_value=io.StringIO(json.dumps(response))
         ) as post:
-            reply = Haiku().follow_up(self.original, saved)
+            reply = Haiku().follow_up(inquiry, saved)
         post.assert_called_once()
         _, payload = post.call_args.args
         self.assertEqual(payload["model"], MODEL)
+        self.assertIn("English sales brief", payload["system"])
+        self.assertIn("primary language of the inquiry message", payload["system"])
         self.assertEqual(payload["output_config"]["format"]["schema"], FollowUp.model_json_schema())
         self.assertEqual(len(payload["messages"]), 1)
         self.assertEqual(payload["messages"][0]["role"], "user")
         self.assertEqual(json.loads(payload["messages"][0]["content"]), {
-            "inquiry": self.original.model_dump(), "decision": saved.model_dump(),
+            "inquiry": inquiry.model_dump(), "decision": saved.model_dump(),
         })
         self.assertNotIn("tools", payload)
         self.assertEqual(FollowUp.model_validate_json(reply.text).model_dump(), output)
