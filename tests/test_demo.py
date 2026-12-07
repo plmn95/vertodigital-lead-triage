@@ -155,12 +155,75 @@ class DemoTests(unittest.TestCase):
         batch = self.classify(self.original)
         self.assertEqual(send_alert(self.store, batch, 1, self.deliver), "sent")
         self.deliver.assert_called_once_with({
-            "text": "Inquiry #1\nCompany: Fernbrook Analytics\nCategory: hot\n"
-                    "Reason: The buyer has a concrete project."
+            "text": "Hot lead #1 · Fernbrook Analytics\nThe buyer has a concrete project.",
+            "blocks": [
+                {"type": "header", "text": {"type": "plain_text", "text": "Hot lead #1 · Fernbrook Analytics"}},
+                {"type": "section", "text": {"type": "plain_text", "text": "The buyer has a concrete project."}},
+            ],
         })
         with self.assertRaisesRegex(ValueError, "sent"):
             send_alert(self.store, batch, 1, self.deliver)
         self.deliver.assert_called_once()
+
+    def rehearsal_batch(self):
+        return self.classify(*self.inquiries, reply=lambda inquiry: decision(
+            "hot" if inquiry.id in {1, 4, 8, 9} else "warm"
+        ))
+
+    def test_notify_requires_batch_and_exactly_one_mode(self):
+        for options in (["--all"], ["--batch", "1"], ["--batch", "1", "--all", "--id", "4"]):
+            with self.subTest(options=options), patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit) as exc:
+                    main(["notify", *options])
+                self.assertEqual(exc.exception.code, 2)
+
+    def test_notify_single_sends_only_selected_inquiry_and_skips_repeats(self):
+        batch = self.rehearsal_batch()
+        flags = ["--db", str(self.root / "state.sqlite"), "notify", "--batch", str(batch), "--id"]
+        draft = FollowUp(sales_brief="Private sales brief", draft_reply="Private reply draft")
+        self.store.save_follow_up(batch, 4, draft, (0, 0))
+        inquiry = next(inquiry for inquiry in self.inquiries if inquiry.id == 4)
+        with patch("lead_triage.__main__.webhook_sender", return_value=self.deliver):
+            self.assertEqual(main(flags + ["4"]), 0)
+            for inquiry_id in ("4", "9", "2", "999"):
+                self.assertEqual(main(flags + [inquiry_id]), 1)
+
+        self.deliver.assert_called_once()
+        payload = self.deliver.call_args.args[0]
+        self.assertEqual(payload["blocks"][0]["text"]["text"], f"Hot lead #4 · {inquiry.company}")
+        for private in (inquiry.email, inquiry.message, draft.sales_brief, draft.draft_reply):
+            self.assertNotIn(private, json.dumps(payload, ensure_ascii=False))
+
+    def test_notify_all_reports_mixed_outcomes_and_never_resends(self):
+        batch = self.rehearsal_batch()
+        flags = ["--db", str(self.root / "state.sqlite"), "notify", "--batch", str(batch), "--all"]
+        stdout = io.StringIO()
+        with patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://example.test"}), patch(
+            "lead_triage.service.post_json",
+            side_effect=[io.StringIO("ok"), HTTPError("https://example.test", 403, "", {}, None), TimeoutError()],
+        ) as post, redirect_stdout(stdout):
+            self.assertEqual(main(flags), 1)
+            self.assertEqual(main(flags), 0)
+        headers = [call.args[1]["blocks"][0]["text"]["text"] for call in post.call_args_list]
+        self.assertEqual(headers, [
+            f"Hot lead #{item.id} · {item.company}" for item in self.inquiries if item.id in {1, 4, 8}
+        ])
+        for inquiry_id, status in ((1, "sent"), (4, "failed"), (8, "unconfirmed")):
+            self.assertIn(f"Alert for #{inquiry_id}: {status}", stdout.getvalue())
+            self.assertEqual(self.store.delivery(inquiry_id), status)
+        self.assertIn("No eligible planned alerts", stdout.getvalue())
+        self.assertIsNone(self.store.delivery(9))
+
+    def test_alert_header_truncates_to_slack_limit(self):
+        inquiry = self.original.model_copy(update={"company": "A" * 200})
+        batch = self.classify(inquiry, reply=lambda item: decision(reason="The buyer requested A & B."))
+        self.assertEqual(send_alert(self.store, batch, 1, self.deliver), "sent")
+        payload = self.deliver.call_args.args[0]
+        header = "Hot lead #1 · " + "A" * 135 + "…"
+        self.assertEqual(len(header), 150)
+        self.assertEqual(payload["blocks"][0]["text"]["text"], header)
+        self.assertEqual(payload["blocks"][1]["text"]["text"], "The buyer requested A & B.")
+        self.assertEqual(payload["text"], f"{header}\nThe buyer requested A &amp; B.")
 
     def test_delivery_is_attributed_to_the_batch_that_sent_it(self):
         first = self.classify(self.original)
@@ -184,9 +247,8 @@ class DemoTests(unittest.TestCase):
 
     def test_alert_blocks_sender_email_or_original_message_before_attempt(self):
         inquiry = self.original.model_copy(update={"message": "I need attribution help"})
-        for field in ("email", "message"):
-            with self.subTest(field=field):
-                private_text = getattr(inquiry, field)
+        for private_text in (inquiry.email, inquiry.message, "other@example.test"):
+            with self.subTest(private_text=private_text):
                 result = decision(reason=f"Form evidence: {private_text}")
                 batch = self.classify(inquiry, reply=lambda inquiry: result)
                 self.assertEqual(self.statuses(batch), ["planned"])

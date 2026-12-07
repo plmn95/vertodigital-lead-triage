@@ -1,4 +1,4 @@
-from html import escape
+import re
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
@@ -6,6 +6,13 @@ from pydantic import ValidationError
 
 from .http import post_json
 from .models import Decision, FollowUp, Inquiry
+from .slack import hot_alert_payload
+
+EMAIL_ADDRESS = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+class AlertSkipped(ValueError):
+    """The saved alert cannot be sent."""
 
 
 def validation_summary(exc):
@@ -67,9 +74,14 @@ def create_follow_up(store, batch, inquiry_id, generate):
 
 def send_alert(store, batch, inquiry_id, deliver):
     with store.write():
-        row, inquiry, decision = saved_hot(store, batch, inquiry_id)
-        if row["alert_status"] != "planned":
-            raise ValueError(f"Alert for #{inquiry_id} is {row['alert_status']}")
+        try:
+            row, inquiry, decision = saved_hot(store, batch, inquiry_id)
+        except ValidationError:
+            raise AlertSkipped(f"Inquiry #{inquiry_id} has invalid saved data") from None
+        except ValueError as exc:
+            raise AlertSkipped(str(exc)) from None
+        if row["plan"] != "planned" or row["alert_status"] != "planned":
+            raise AlertSkipped(f"Alert for #{inquiry_id} is {row['alert_status']}")
         related = store.db.execute(
             """SELECT d.inquiry_id, d.status FROM deliveries d WHERE
                d.inquiry_id IN (SELECT original_id FROM results WHERE inquiry_id = ?)
@@ -77,26 +89,23 @@ def send_alert(store, batch, inquiry_id, deliver):
             (inquiry_id, inquiry_id),
         ).fetchone()
         if related:
-            raise ValueError(f"Related alert #{related['inquiry_id']} is {related['status']}")
+            raise AlertSkipped(f"Related alert #{related['inquiry_id']} is {related['status']}")
         outbound = f"{inquiry.company} {decision.reason}"
         normalized = " ".join(outbound.casefold().split())
         local_values = (
             " ".join(value.casefold().split()) for value in (inquiry.email, inquiry.message)
         )
-        if any(value and value in normalized for value in local_values):
-            raise ValueError("Alert contains local inquiry text. Review the saved decision before sending.")
+        if EMAIL_ADDRESS.search(outbound) or any(value and value in normalized for value in local_values):
+            raise AlertSkipped("Alert contains local inquiry text. Review the saved decision before sending.")
+        payload = hot_alert_payload(inquiry.id, inquiry.company, decision.reason)
         store.db.execute(
             "INSERT INTO deliveries VALUES (?, ?, 'unconfirmed', ?)",
             (inquiry_id, batch, "Delivery was started. Confirm receipt before further action."),
         )
 
     # This commit precedes network I/O. Interruption leaves the durable unconfirmed row.
-    text = (
-        f"Inquiry #{inquiry.id}\nCompany: {escape(inquiry.company, quote=False)}\n"
-        f"Category: {decision.category}\nReason: {escape(decision.reason, quote=False)}"
-    )
     try:
-        deliver({"text": text})
+        deliver(payload)
     except HTTPError as exc:
         # A redirect, timeout, or server error can leave delivery uncertain.
         confirmed_rejection = 400 <= exc.code < 500 and exc.code != 408

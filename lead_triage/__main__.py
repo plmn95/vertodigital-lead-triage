@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from .haiku import Haiku
 from .models import Decision, Inquiry
 from .report import write_report
-from .service import classify_batch, create_follow_up, saved_hot, send_alert, webhook_sender
+from .service import AlertSkipped, classify_batch, create_follow_up, saved_hot, send_alert, webhook_sender
 from .store import Store
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -65,6 +65,11 @@ def parse_args(argv):
     follow = commands.add_parser("follow-up", help="Generate and save one sales follow-up")
     follow.add_argument("id", type=int)
     demo = commands.add_parser("demo-alert", help="Send one explicit alert for saved inquiry #1")
+    notify = commands.add_parser("notify", help="Send eligible hot alerts from a saved batch")
+    notify.add_argument("--batch", type=int, required=True)
+    mode = notify.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--id", type=int, help="Send one alert by inquiry ID")
+    mode.add_argument("--all", action="store_true", help="Send all eligible alerts")
     for command in (report, follow, demo):
         command.add_argument("--batch", type=int, help="Defaults to the latest completed batch")
     return parser.parse_args(argv)
@@ -101,11 +106,36 @@ def run(args, store):
         saved_hot(store, batch, args.id)
         tokens_in, tokens_out = create_follow_up(store, batch, args.id, Haiku().follow_up)
         print(f"Saved follow-up for #{args.id}: {tokens_in} input, {tokens_out} output tokens")
+    elif args.command == "demo-alert":
+        return notify_alerts(store, batch, [1])
+    elif args.all:
+        inquiry_ids = [
+            row["inquiry_id"] for row in store.rows(batch)
+            if row["plan"] == row["alert_status"] == "planned"
+        ]
+        return notify_alerts(store, batch, inquiry_ids)
     else:
-        status = send_alert(store, batch, 1, webhook_sender(os.environ.get("SLACK_WEBHOOK_URL")))
-        print(f"Alert for #1: {status}")
-        return int(status != "sent")
+        return notify_alerts(store, batch, [args.id])
     return 0
+
+
+def notify_alerts(store, batch, inquiry_ids):
+    if not inquiry_ids:
+        print(f"No eligible planned alerts in batch {batch}.")
+        return 0
+
+    deliver = webhook_sender(os.environ.get("SLACK_WEBHOOK_URL"))
+    unsuccessful = False
+    for inquiry_id in inquiry_ids:
+        try:
+            status = send_alert(store, batch, inquiry_id, deliver)
+        except AlertSkipped as exc:
+            print(f"Skipped #{inquiry_id}: {exc}")
+            unsuccessful = True
+        else:
+            print(f"Alert for #{inquiry_id}: {status}")
+            unsuccessful |= status != "sent"
+    return int(unsuccessful)
 
 
 if __name__ == "__main__":
