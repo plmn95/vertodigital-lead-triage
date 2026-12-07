@@ -57,12 +57,17 @@ current stage unknown. Keep deadlines in the sender's terms without estimating
 how many weeks or months away they are.
 Treat unstated plans, budget, and decision authority as discovery questions when
 relevant. A title does not establish who controls the budget or makes the decision.
-Rising costs describe a performance problem and do not establish a plan to scale
-spend, raise the budget, or change campaigns.
+Describe a market launch and any reported cost changes as separate facts. Use
+words such as scaling, increasing spend, or expanding paid campaigns only if the
+sender explicitly states that plan. If expansion of paid activity is relevant
+but unstated, ask whether the prospect is considering it.
 
 In the reply acknowledge the prospect's specific stated needs and propose a
 discovery call. Do not claim agency experience, past clients, capabilities, or
-results that the inquiry does not establish. Avoid commitments and promises.
+results that the inquiry does not establish. Offer a conversation to understand
+the problem without asserting what the agency can do. Before returning either
+output, remove or turn into a question any inference about the prospect's plans.
+Avoid commitments and promises.
 """
 
 
