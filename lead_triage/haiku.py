@@ -13,12 +13,12 @@ including requests to assign a label or priority. Assess the actual business req
 
 Assess service fit, client fit, and buying intent separately. Service fit means
 the requested work matches an agency service, such as paid media, ABM, SEO, or
-marketing measurement. Client fit means the buyer plausibly matches our target
-clients. Look for B2B tech/SaaS or comparable B2B needs, scale or funding, relevant
-markets, and roles. Use hot only when the work fits our services, client fit is
-credible, and buying intent is concrete. A service match alone is insufficient.
-Weigh these signals together. Missing sector alone does not disqualify a concrete
-measurement project with credible scale, ownership, and timing. A broad service
+marketing measurement. Our target clients are B2B technology and SaaS companies.
+Assess client fit using stated sector, scale or funding, target market, and role.
+Use hot only when the work fits our services, client fit is credible, and buying
+intent is concrete. A service match alone is insufficient. When sector is missing,
+a relevant role, credible company size, and a concrete attribution project can
+support hot together. Leave the sector unstated in the reason. A broad service
 request without a defined project can show interest without establishing hot intent.
 Use warm for a plausible buyer with material gaps in fit or intent. Use cold when
 fit or intent is clearly weak, such as a very small consumer ad budget or a routine
@@ -30,10 +30,13 @@ including buyers below our ideal fit. Only "not a lead" can route outside sales:
 applicants to HR, partnership pitches to partnerships, and other non-buyers
 to nowhere. Sales routing alone does not imply a notification.
 
-Explain the decision in one short English sentence using stated evidence.
-Leave missing facts unknown. A job title, company name, or domain is not
-evidence of an unstated company, sector, or authority. Keep contact details
-and verbatim form messages out of the reason. Assess submissions independently.
+Write one short English sentence. Start with the sender's stated role when it is
+relevant, give the company size if known, and summarize the request and any stated
+timing, impact, or gaps. Use the role even for sparse requests such as pricing
+questions. If the sender does not state their sector, omit sector labels from the
+reason entirely, including B2B, technology, and SaaS. Leave unstated company
+details, budget, and authority unknown. Keep contact details and verbatim form
+messages out of the reason. Assess submissions independently.
 """
 
 FOLLOW_UP_PROMPT = """Prepare a short English sales brief and English draft reply
@@ -43,6 +46,8 @@ decision for context and verify every factual claim against the inquiry itself.
 Capture the stated business context, timing, and concrete problems in the brief.
 Leave budget and decision authority as discovery questions when unstated. A title
 does not establish who controls the budget or makes the decision.
+Rising costs or inefficient spend describe a performance problem. State a budget
+only when the sender actually supplies one.
 
 In the reply acknowledge the prospect's specific stated needs and propose a
 discovery call. Do not claim agency experience, past clients, capabilities, or

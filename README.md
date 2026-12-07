@@ -78,8 +78,9 @@ Pass `--batch N` to replay the same saved batch after another run. Use
 ## Limits and checks before using real inquiries
 
 - The triage rubric weighs service fit, client fit, and buying intent separately.
-  A request for an offered service can still be warm or cold. All three buyer
-  categories route to Sales, and only hot leads qualify for an alert.
+  The target profile is B2B technology and SaaS companies. A request for an
+  offered service can still be warm or cold. All three buyer categories route
+  to Sales, and only hot leads qualify for an alert.
 - The demo pins Claude Haiku 4.5. The estimate applies the published rates of
   $1 per million input tokens and $5 per million output tokens to usage returned
   by Haiku. Failed requests may have unreported usage. [Anthropic model and pricing](https://platform.claude.com/docs/en/models/haiku-4-5/overview)

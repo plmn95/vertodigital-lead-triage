@@ -10,7 +10,7 @@ One contact-form submission. A person can send multiple **Inquiries** about the 
 
 **Client fit**
 
-Evidence that the prospective client resembles the agency's ideal client. Sector, company size or funding stage, target market, and the sender's role are signals that can be weighed together when fields are missing.
+Evidence that the prospective client resembles the agency's target profile of B2B technology and SaaS companies. Sector, company size or funding stage, target market, and the sender's role are signals that can be weighed together when fields are missing.
 
 **Service fit**
 
