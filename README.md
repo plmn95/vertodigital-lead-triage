@@ -61,9 +61,24 @@ python -m lead_triage report
    python -m lead_triage report
    ```
 
-   Show the recorded outcome. The payload contains the inquiry ID, company,
-   category and reason. If delivery fails or is unconfirmed, check the
-   destination manually. The CLI blocks repeat attempts.
+   Show the recorded outcome. The Slack header identifies the hot inquiry
+   and company, and the section contains the saved reason. If delivery fails
+   or is unconfirmed, check the destination manually. The CLI blocks repeat
+   attempts.
+
+Use an explicit saved batch to notify by inquiry ID or send all eligible
+planned hot alerts in that batch. Replace `N` with the saved batch number.
+These commands send to the configured webhook.
+
+```sh
+python -m lead_triage notify --batch N --id 4
+python -m lead_triage notify --batch N --all
+```
+
+Bulk mode skips ineligible and previously attempted alerts. It prints each
+attempt's outcome and exits with status 1 if any attempt fails, is
+unconfirmed, or is blocked by the final delivery check. A bulk run with
+no eligible planned alerts exits successfully with zero sends.
 
 Use `python -m lead_triage triage` for classification and alert planning
 without scoring or sending. `triage --input PATH` accepts a JSON array with the
