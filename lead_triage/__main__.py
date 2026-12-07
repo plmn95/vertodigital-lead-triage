@@ -1,6 +1,5 @@
 import argparse
 import json
-import os
 import sqlite3
 import sys
 from contextlib import closing
@@ -8,6 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
+from .credentials import credential, setup
 from .haiku import Haiku
 from .models import Decision, Inquiry
 from .report import write_report
@@ -57,6 +57,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(description="Review VertoDigital contact-form inquiries")
     parser.add_argument("--db", type=Path, default=Path("runs/triage.sqlite"))
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("setup", help="Configure credentials in the local .env.local file")
     triage = commands.add_parser("triage", help="Classify a batch and plan alerts without sending")
     triage.add_argument("--input", type=Path, default=FIXTURES / "inquiries.json")
     commands.add_parser("eval", help="Classify all 12 fixtures and score the reference labels")
@@ -78,6 +79,8 @@ def parse_args(argv):
 def main(argv=None):
     args = parse_args(argv)
     try:
+        if args.command == "setup":
+            return setup()
         store = Store(args.db)
         with closing(store.db):
             return run(args, store)
@@ -124,7 +127,7 @@ def notify_alerts(store, batch, inquiry_ids, *, bulk=False):
         print(f"No eligible planned alerts in batch {batch}.")
         return 0
 
-    deliver = webhook_sender(os.environ.get("SLACK_WEBHOOK_URL"))
+    deliver = webhook_sender(credential("SLACK_WEBHOOK_URL"))
     unsuccessful = False
     for inquiry_id in inquiry_ids:
         try:

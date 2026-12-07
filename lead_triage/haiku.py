@@ -1,7 +1,7 @@
 import json
-import os
 from dataclasses import dataclass
 
+from .credentials import credential
 from .http import post_json
 from .models import Decision, FollowUp
 
@@ -67,9 +67,9 @@ class ModelReply:
 
 class Haiku:
     def __init__(self):
-        self.api_key = os.environ.get("ANTHROPIC_API_KEY")
+        self.api_key = credential("ANTHROPIC_API_KEY")
         if not self.api_key:
-            raise ValueError("Set ANTHROPIC_API_KEY in the local environment")
+            raise ValueError("Set ANTHROPIC_API_KEY with setup or in the local environment")
 
     def _request(self, prompt, case, schema):
         payload = {
