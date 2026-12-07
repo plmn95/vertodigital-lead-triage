@@ -182,10 +182,15 @@ class GuidedTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", html)
         self.assertIn('>Download all results as CSV</a>', html)
         encoded = re.search(r'data:text/csv;charset=utf-8;base64,([^"]+)', html)[1]
-        rows = list(csv.DictReader(io.StringIO(base64.b64decode(encoded).decode("utf-8"), newline="")))
-        self.assertEqual([int(row["ID"]) for row in rows], list(range(1, 13)))
+        reader = csv.DictReader(io.StringIO(base64.b64decode(encoded).decode("utf-8"), newline=""))
+        self.assertEqual(
+            reader.fieldnames,
+            ["Inquiry ID", "Company", "Category", "Destination", "Slack Status", "Reason or Error"],
+        )
+        rows = list(reader)
+        self.assertEqual([int(row["Inquiry ID"]) for row in rows], list(range(1, 13)))
         self.assertEqual(rows[7]["Company"], '\'\u200b \x01=София, "Екип"')
-        self.assertEqual(rows[7]["Alert Status"], "sent")
+        self.assertEqual(rows[7]["Slack Status"], "sent")
         resume = next(line.removeprefix("Resume with: ") for line in self.stdout.getvalue().splitlines()
                       if line.startswith("Resume with: "))
         self.assertEqual(shlex.split(resume)[3:], ["--db", str(self.db), "run", "--batch", "1"])
