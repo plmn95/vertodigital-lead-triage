@@ -21,7 +21,7 @@ SQLite results and generated reports default to the ignored `runs/` directory.
    python -m lead_triage run
    ```
 
-2. Explicitly opt into the fictional sample when prompted, or pass
+2. Enter a JSON file path, type `sample` for the fictional inquiries, or pass
    `run --input PATH` with a UTF-8 JSON array using
    [fixtures/inquiries.json](fixtures/inquiries.json) as the schema example.
    Before using real submissions, confirm you have consent to send the submitted

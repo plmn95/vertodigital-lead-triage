@@ -155,6 +155,11 @@ class Store:
                  error, original, plan, review, *usage),
             )
 
+    def has_triage_error(self, batch, error):
+        return self.db.execute(
+            "SELECT 1 FROM results WHERE batch = ? AND error = ? LIMIT 1", (batch, error)
+        ).fetchone() is not None
+
     def rows(self, batch):
         return self.db.execute(
             """SELECT r.*, i.data AS inquiry,

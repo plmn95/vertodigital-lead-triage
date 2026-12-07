@@ -83,6 +83,8 @@ def main(argv=None):
     try:
         if args.command == "setup":
             return setup()
+        if args.command == "run":
+            return run_guided(args.db, args.input, args.batch)
         store = Store(args.db)
         with closing(store.db):
             return run(args, store)
@@ -96,8 +98,6 @@ def main(argv=None):
 
 
 def run(args, store):
-    if args.command == "run":
-        return run_guided(store, args.db, args.input, args.batch)
     if args.command in {"triage", "eval"}:
         evaluate = args.command == "eval"
         source = FIXTURES / "inquiries.json" if evaluate else args.input

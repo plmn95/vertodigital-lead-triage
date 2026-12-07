@@ -90,25 +90,52 @@ class GuidedTests(unittest.TestCase):
         with patch.dict("os.environ", {}, clear=True):
             self.assertEqual(self.run_cli(interactive=False)[0], 1)
             self.assertIn("ANTHROPIC_API_KEY, SLACK_WEBHOOK_URL", self.stderr.getvalue())
+            self.assertFalse(self.db.exists())
             self.model.classify.assert_not_called()
             with patch("lead_triage.credentials.getpass.getpass", side_effect=["stub-key", "https://example.test"]):
                 self.assertEqual(self.run_cli(answers=["y", ""])[0], 0)
         self.assertEqual(self.model.classify.call_count, 12)
         self.post.assert_not_called()
 
+    def test_cancelling_hidden_setup_does_not_start_a_batch(self):
+        with patch.dict("os.environ", {}, clear=True), patch(
+            "lead_triage.credentials.getpass.getpass", side_effect=["stub-key", KeyboardInterrupt()]
+        ):
+            self.assertEqual(self.run_cli(answers=["y"])[0], 1)
+        self.assertIn("No credentials were written", self.stderr.getvalue())
+        self.model.classify.assert_not_called()
+        self.assertFalse(self.db.exists())
+        self.assertFalse((self.root / "stub.env").exists())
+
+    def test_blank_environment_override_explains_how_to_use_local_setup(self):
+        with patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
+            with patch("lead_triage.credentials.getpass.getpass", side_effect=["stub-key", ""]):
+                self.assertEqual(self.run_cli(answers=["y"])[0], 1)
+        self.assertIn("unset the blank environment overrides: ANTHROPIC_API_KEY", self.stderr.getvalue())
+        self.model.classify.assert_not_called()
+        self.assertFalse(self.db.exists())
+
     def test_invalid_webhook_stops_before_classification(self):
-        with patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://[PRIVATE"}):
-            self.assertEqual(self.run_cli()[0], 1)
+        for url in ("https://[PRIVATE", "https://example.test:PRIVATE/hooks"):
+            with self.subTest(url=url), patch.dict("os.environ", {"SLACK_WEBHOOK_URL": url}):
+                self.assertEqual(self.run_cli()[0], 1)
         self.assertIn("approved HTTPS webhook", self.stderr.getvalue())
         self.assertNotIn("PRIVATE", self.stderr.getvalue())
         self.model.classify.assert_not_called()
         self.post.assert_not_called()
+        self.assertFalse(self.db.exists())
 
     def test_sample_requires_explicit_opt_in(self):
         with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value=""):
             self.assertEqual(main(["--db", str(self.db), "run"]), 1)
         self.model.classify.assert_not_called()
-        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=["y", ""]):
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=["sample", ""]):
+            self.assertEqual(main(["--db", str(self.db), "run"]), 0)
+        self.assertEqual(self.model.classify.call_count, 12)
+        self.post.assert_not_called()
+
+    def test_interactive_input_accepts_a_json_path(self):
+        with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", side_effect=[str(self.source), ""]):
             self.assertEqual(main(["--db", str(self.db), "run"]), 0)
         self.assertEqual(self.model.classify.call_count, 12)
         self.post.assert_not_called()
@@ -128,6 +155,8 @@ class GuidedTests(unittest.TestCase):
         self.post.assert_not_called()
         self.assertIn("Update ANTHROPIC_API_KEY", self.stdout.getvalue())
         self.assertNotIn("PRIVATE", self.output.read_text(encoding="utf-8"))
+        self.assertEqual(main(["--db", str(self.db), "notify", "--batch", "1", "--id", "1"]), 1)
+        self.post.assert_not_called()
 
     def test_declined_alerts_leave_plans_and_drafts(self):
         result, _ = self.run_cli(answers=["#sales-test", ""])
@@ -167,6 +196,20 @@ class GuidedTests(unittest.TestCase):
         self.assertEqual(self.model.classify.call_count, 12)
         self.assertEqual(self.post.call_count, 3)
         self.assertNotIn("Follow-up error:", self.output.read_text(encoding="utf-8"))
+
+    def test_invalid_draft_usage_is_local_to_one_inquiry(self):
+        def invalid_four(inquiry, decision):
+            reply = draft(inquiry, decision)
+            if inquiry.id == 4:
+                return ModelReply(reply.text, input_tokens=None)
+            return reply
+
+        self.model.follow_up.side_effect = invalid_four
+        self.assertEqual(self.run_cli(answers=[""])[0], 1)
+        rows = {row["inquiry_id"]: row for row in self.rows()}
+        self.assertIn("invalid follow-up token usage", rows[4]["follow_up_error"])
+        self.assertTrue(rows[8]["follow_up"])
+        self.post.assert_not_called()
 
     def test_partial_delivery_failure_keeps_drafts_and_attempts(self):
         self.post.side_effect = [HTTPError("https://example.test", 403, "", {}, None),
