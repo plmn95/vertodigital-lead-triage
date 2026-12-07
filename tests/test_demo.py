@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from lead_triage.__main__ import FIXTURES, main
 from lead_triage.haiku import MODEL, Haiku, ModelReply
@@ -77,6 +77,15 @@ class DemoTests(unittest.TestCase):
     def test_bad_route_is_invalid(self):
         batch = self.classify(self.original, reply=lambda inquiry: decision("hot", "HR"))
         self.assertIsNotNone(self.store.rows(batch)[0]["error"])
+
+    def test_decision_accepts_dotted_initialism_in_one_sentence(self):
+        reason = "The U.S. SaaS buyer has a concrete attribution project."
+        self.assertEqual(Decision(category="hot", destination="sales", reason=reason).reason, reason)
+        with self.assertRaises(ValidationError):
+            Decision(
+                category="hot", destination="sales",
+                reason="The buyer has a project. They requested an attribution audit.",
+            )
 
     def test_confirmed_webhook_failure_visible_without_resend(self):
         batch = self.classify(self.original, self.resend)

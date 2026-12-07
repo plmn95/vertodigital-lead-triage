@@ -34,10 +34,11 @@ class Decision(BaseModel):
     @classmethod
     def check_reason(cls, value: str) -> str:
         value = value.strip()
+        sentence_check = re.sub(r"\b(?:[A-Z]\.){2,}", lambda match: match[0].replace(".", ""), value)
         if (
             not 1 <= len(value) <= 300
             or len(value.splitlines()) != 1
-            or re.search(r"[.!?]\s+[A-Z]", value)
+            or re.search(r"[.!?]\s+[A-Z]", sentence_check)
         ):
             raise ValueError("Provide one short sentence")
         return value
