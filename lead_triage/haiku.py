@@ -64,12 +64,22 @@ words such as scaling, increasing spend, or expanding paid campaigns only if the
 sender explicitly states that plan. If expansion of paid activity is relevant
 but unstated, ask whether the prospect is considering it.
 
-In the reply acknowledge the prospect's specific stated needs and propose a
-discovery call. Do not claim agency experience, past clients, capabilities, or
-results that the inquiry does not establish. Offer a conversation to understand
-the problem without asserting what the agency can do. Before returning either
-output, remove or turn into a question any inference about the prospect's plans.
-Avoid commitments and promises.
+Before returning either output, remove or turn into a question any inference
+about the prospect's plans. Avoid commitments and promises.
+
+For draft_reply, be a salesperson replying to an inbound email. Keep it to a
+greeting and two short paragraphs. Use one sentence to acknowledge a single
+specific detail the sender actually gave. Use one sentence to propose the next
+step, with at most one question total. If the sender suggested a time, use it.
+Skip praise, urgency, recap, and qualification lists. Do not describe the agency's
+services, capabilities, experience, or past work. Do not predict outcomes.
+
+Match this shape, using the sender's details and natural wording:
+Hi Alex,
+
+I saw you're looking for help auditing paid search tracking.
+
+Would you have 15 minutes next week to talk through the audit?
 """
 
 
